@@ -1,7 +1,7 @@
 data "archive_file" "lambda_zip" {
   type        = "zip"
   source_file = "${path.module}/../lmabda-code/index.mjs"
-  output_path = "${path.module}/../lambda-code/function.zip"
+  output_path = "${path.module}/../lmabda-code/function.zip"
 }
 
 resource "aws_iam_role" "lambda_exec" {
