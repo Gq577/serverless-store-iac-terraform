@@ -6,6 +6,9 @@ on:
 jobs:
   deploy:
     runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: terraform
 
     steps:
       - name: Checkout code
@@ -24,9 +27,37 @@ jobs:
           terraform_version: 1.10.0
 
       - name: Terraform Init
-        working-directory: terraform
         run: terraform init
 
       - name: Terraform Apply
-        working-directory: terraform
         run: terraform apply -auto-approve
+
+      - name: Export All Outputs to Single JSON
+        run: terraform output -json | jq 'map_values(.value)' > config.json
+
+      - name: Upload JSON Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: tf-config
+          path: terraform/config.json
+
+  upload-to-s3:
+    needs: deploy
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download JSON Artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: tf-config
+
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          aws-region: ${{ secrets.AWS_REGION }}
+
+      - name: Upload JSON to S3
+        run: |
+          aws s3 cp config.json s3://s3-store-asl-terraform-577/code/config/config.json \
+            --content-type "application/json"
