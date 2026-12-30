@@ -102,6 +102,7 @@ resource "aws_cloudfront_distribution" "cdn" {
 
 variable "bucket_name" {
   type = string
+  default = "anything_for_test"
 }
 
 variable "price_class" {
