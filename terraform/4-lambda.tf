@@ -27,5 +27,6 @@ resource "aws_lambda_function" "app" {
   role          = aws_iam_role.lambda_exec.arn
   runtime       = "nodejs22.x"
   handler       = "index.handler"
-  filename      = "function.zip"
+  filename         = data.archive_file.lambda_zip.output_path
+  source_code_hash = data.archive_file.lambda_zip.output_base64sha256
 }
