@@ -24,10 +24,6 @@ jobs:
           aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
           aws-region: ${{ secrets.AWS_REGION }}
 
-      - name: Sync code folder to S3
-        run: |
-          aws s3 sync ./code s3://s3-store-asl-terraform-577/code/
-
       - name: Setup Terraform
         uses: hashicorp/setup-terraform@v3
         with:
@@ -44,6 +40,10 @@ jobs:
       - name: Export All Outputs to Single JSON
         working-directory: terraform
         run: terraform output -json | jq 'map_values(.value)' > config.json
+
+      - name: Sync code folder to S3
+        run: |
+          aws s3 sync ./code s3://s3-store-asl-terraform-577/code/
 
       - name: Upload JSON Artifact
         uses: actions/upload-artifact@v4
