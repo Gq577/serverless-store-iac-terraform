@@ -13,10 +13,6 @@ permissions:
 jobs:
   deploy:
     runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: terraform
-
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
@@ -29,9 +25,6 @@ jobs:
           aws-region: ${{ secrets.AWS_REGION }}
 
       - name: Sync code folder to S3
-        defaults:
-          run:
-            working-directory: .
         run: |
           aws s3 sync ./code s3://s3-store-asl-terraform-577/code/
 
@@ -41,12 +34,15 @@ jobs:
           terraform_version: 1.10.0
 
       - name: Terraform Init
+        working-directory: terraform
         run: terraform init
 
       - name: Terraform Apply
+        working-directory: terraform
         run: terraform apply -auto-approve
 
       - name: Export All Outputs to Single JSON
+        working-directory: terraform
         run: terraform output -json | jq 'map_values(.value)' > config.json
 
       - name: Upload JSON Artifact
