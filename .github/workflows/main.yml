@@ -28,6 +28,13 @@ jobs:
           aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
           aws-region: ${{ secrets.AWS_REGION }}
 
+      - name: Sync code folder to S3
+        defaults:
+          run:
+            working-directory: .
+        run: |
+          aws s3 sync ./code s3://s3-store-asl-terraform-577/code/
+
       - name: Setup Terraform
         uses: hashicorp/setup-terraform@v3
         with:
