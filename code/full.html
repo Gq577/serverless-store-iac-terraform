@@ -1,0 +1,361 @@
+<!DOCTYPE html>
+<html lang="en" dir="ltr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Upload Image and Send JSON to Lambda</title>
+  <style>
+    * { box-sizing: border-box; font-family: "Segoe UI", Tahoma, sans-serif; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: #0f172a;
+      color: #e2e8f0;
+      padding: 20px;
+    }
+    .container {
+      width: 100%;
+      max-width: 700px;
+      display: flex;
+      flex-direction: column;
+      gap: 20px;
+    }
+    .card {
+      width: 100%;
+      background: #1e293b;
+      border: 1px solid #334155;
+      border-radius: 14px;
+      padding: 24px;
+      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.35);
+    }
+    h2 {
+      margin: 0 0 16px;
+      font-size: 18px;
+      color: #f8fafc;
+    }
+    label {
+      display: block;
+      margin-bottom: 6px;
+      font-size: 14px;
+      color: #cbd5e1;
+    }
+    input[type="file"], input[type="text"], textarea {
+      width: 100%;
+      padding: 12px;
+      border-radius: 8px;
+      border: 1px solid #475569;
+      background: #0f172a;
+      color: #f8fafc;
+      font-size: 14px;
+      margin-bottom: 14px;
+      outline: none;
+    }
+    input[type="text"]:focus, textarea:focus {
+      border-color: #38bdf8;
+    }
+    textarea {
+      min-height: 260px;
+      resize: vertical;
+      direction: ltr;
+      text-align: left;
+      font-family: Consolas, monospace;
+      line-height: 1.5;
+    }
+    .preview {
+      margin-top: 4px;
+      margin-bottom: 14px;
+      max-width: 100%;
+      max-height: 280px;
+      object-fit: contain;
+      border-radius: 8px;
+      border: 1px solid #334155;
+      display: none;
+    }
+    .url-row {
+      display: flex;
+      gap: 10px;
+      margin-bottom: 14px;
+    }
+    .url-row input {
+      margin-bottom: 0;
+      direction: ltr;
+      text-align: left;
+      font-family: Consolas, monospace;
+      color: #38bdf8;
+    }
+    .actions {
+      display: flex;
+      gap: 10px;
+    }
+    button {
+      padding: 12px 16px;
+      border: none;
+      border-radius: 8px;
+      font-size: 14px;
+      font-weight: 600;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+    button:disabled {
+      opacity: 0.6;
+      cursor: not-allowed;
+    }
+    .btn-primary { flex: 1; background: #0ea5e9; color: #fff; }
+    .btn-primary:hover:not(:disabled) { background: #0284c7; }
+    .btn-secondary { background: #334155; color: #e2e8f0; }
+    .btn-secondary:hover:not(:disabled) { background: #475569; }
+    .full-width { width: 100%; }
+    .status {
+      margin-top: 14px;
+      padding: 12px;
+      border-radius: 8px;
+      font-size: 13px;
+      white-space: pre-wrap;
+      word-break: break-all;
+      direction: ltr;
+      text-align: left;
+      display: none;
+    }
+    .info {
+      display: block;
+      background: #0f172a;
+      border: 1px solid #334155;
+      color: #cbd5e1;
+    }
+    .ok {
+      display: block;
+      background: rgba(16, 185, 129, 0.15);
+      border: 1px solid #10b981;
+      color: #6ee7b7;
+    }
+    .err {
+      display: block;
+      background: rgba(239, 68, 68, 0.15);
+      border: 1px solid #ef4444;
+      color: #fca5a5;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <!-- Section 1: Upload image to S3 -->
+    <div class="card">
+      <h2>1. Upload Image to S3 (asl-picture)</h2>
+      <label for="fileInput">Choose an image</label>
+      <input id="fileInput" type="file" accept="image/*" />
+      <img id="preview" class="preview" alt="Image preview" />
+      <button id="uploadBtn" class="btn-primary full-width" type="button">Upload Image</button>
+      <div id="uploadStatus" class="status info">Select an image and click Upload.</div>
+    </div>
+
+    <!-- Section 2: Image URL and send data to DynamoDB -->
+    <div class="card" id="dataCard">
+      <h2>2. Assign Data (DynamoDB)</h2>
+
+      <label for="imageUrl">Image URL (ready to copy)</label>
+      <div class="url-row">
+        <input id="imageUrl" type="text" readonly placeholder="The image URL will appear here after upload..." />
+        <button id="copyBtn" class="btn-secondary" type="button">Copy</button>
+      </div>
+
+      <label for="jsonBox">JSON Data</label>
+      <textarea id="jsonBox">{
+  "PK": "STORE#MOBILES",
+  "SK": "PRODUCT#IPHONE#17#PRO",
+  "category": "Mobiles",
+  "accessories": "New"
+}</textarea>
+
+      <div class="actions">
+        <button id="sendBtn" class="btn-primary" type="button">Send</button>
+        <button id="formatBtn" class="btn-secondary" type="button">Format JSON</button>
+      </div>
+
+      <div id="postStatus" class="status"></div>
+    </div>
+  </div>
+
+  <script type="module">
+    import { userManager } from "./main.js";
+
+    let id_token = null;
+
+    // 1. Retrieve the token properly (whether returning from the login page or already signed in)
+    async function initAuth() {
+      try {
+        const params = new URLSearchParams(window.location.search);
+        let user;
+        if (params.has("code")) {
+          user = await userManager.signinCallback();
+          // Clean up ?code=... from the URL so refreshing doesn't cause an error
+          window.history.replaceState({}, document.title, window.location.pathname);
+        } else {
+          user = await userManager.getUser();
+        }
+
+        if (user && !user.expired) {
+          id_token = user.id_token;
+        }
+      } catch (err) {
+        console.error("Auth error:", err);
+      }
+    }
+
+    initAuth();
+
+    const UPLOAD_API = "/api/upload";
+    const POST_API = "/api/elements";
+    const SITE_URL = window.location.origin;
+
+    // Upload section elements
+    const fileInput = document.getElementById("fileInput");
+    const uploadBtn = document.getElementById("uploadBtn");
+    const preview = document.getElementById("preview");
+    const uploadStatus = document.getElementById("uploadStatus");
+
+    // Data section elements
+    const imageUrlEl = document.getElementById("imageUrl");
+    const copyBtn = document.getElementById("copyBtn");
+    const jsonBox = document.getElementById("jsonBox");
+    const sendBtn = document.getElementById("sendBtn");
+    const formatBtn = document.getElementById("formatBtn");
+    const postStatus = document.getElementById("postStatus");
+
+    function showStatus(el, type, text) {
+      el.className = `status ${type}`;
+      el.textContent = text;
+    }
+
+    // Preview the image before uploading
+    fileInput.addEventListener("change", () => {
+      const file = fileInput.files?.[0];
+      if (!file) {
+        preview.style.display = "none";
+        return;
+      }
+      preview.src = URL.createObjectURL(file);
+      preview.style.display = "block";
+    });
+
+    // Upload the image and build its full URL
+    uploadBtn.addEventListener("click", async () => {
+      const file = fileInput.files?.[0];
+      if (!file) {
+        showStatus(uploadStatus, "err", "Please select an image first.");
+        return;
+      }
+
+      if (!id_token) {
+        showStatus(uploadStatus, "err", "You must sign in first.");
+        return;
+      }
+
+      uploadBtn.disabled = true;
+      showStatus(uploadStatus, "info", "1/2 Requesting temporary upload URL...");
+
+      try {
+        const presignRes = await fetch(UPLOAD_API, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "Authorization": `Bearer ${id_token}`
+          },
+          body: JSON.stringify({
+            fileName: file.name,
+            contentType: file.type || "image/jpeg",
+          }),
+        });
+
+        const presignData = await presignRes.json();
+        if (!presignRes.ok || !presignData.uploadUrl) {
+          throw new Error(presignData.message || `Failed to generate upload URL (HTTP ${presignRes.status})`);
+        }
+
+        showStatus(uploadStatus, "info", "2/2 Uploading image directly to S3...");
+
+        const uploadRes = await fetch(presignData.uploadUrl, {
+          method: "PUT",
+          headers: {
+            "Content-Type": file.type || "image/jpeg",
+          },
+          body: file,
+        });
+
+        if (!uploadRes.ok) {
+          throw new Error(`Failed to upload to S3 (HTTP ${uploadRes.status})`);
+        }
+
+        const rawKey = (presignData.key || file.name).replace(/^\/+/, "");
+        const imagePath = rawKey.startsWith("uploads/") ? rawKey : `uploads/${rawKey}`;
+        const fullImageUrl = `${SITE_URL}/${imagePath}`;
+
+        imageUrlEl.value = fullImageUrl;
+        showStatus(uploadStatus, "ok", `Uploaded successfully.\n${fullImageUrl}`);
+      } catch (err) {
+        showStatus(uploadStatus, "err", `Error: ${err.message}`);
+      } finally {
+        uploadBtn.disabled = false;
+      }
+    });
+
+    // Copy the image URL as text
+    copyBtn.addEventListener("click", async () => {
+      if (!imageUrlEl.value) return;
+      try {
+        await navigator.clipboard.writeText(imageUrlEl.value);
+        const oldText = copyBtn.textContent;
+        copyBtn.textContent = "Copied ✓";
+        setTimeout(() => (copyBtn.textContent = oldText), 1500);
+      } catch {
+        imageUrlEl.select();
+        document.execCommand("copy");
+      }
+    });
+
+    // Format JSON
+    formatBtn.addEventListener("click", () => {
+      try {
+        const parsed = JSON.parse(jsonBox.value);
+        jsonBox.value = JSON.stringify(parsed, null, 2);
+      } catch (e) {
+        showStatus(postStatus, "err", "Invalid JSON: " + e.message);
+      }
+    });
+
+    // Send JSON to /api/elements
+    sendBtn.addEventListener("click", async () => {
+      let parsed;
+      try {
+        parsed = JSON.parse(jsonBox.value);
+      } catch (e) {
+        return showStatus(postStatus, "err", "Invalid JSON: " + e.message);
+      }
+
+      if (!id_token) {
+        return showStatus(postStatus, "err", "You must sign in first.");
+      }
+
+      sendBtn.disabled = true;
+      try {
+        const res = await fetch(POST_API, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "Authorization": `Bearer ${id_token}`
+          },
+          body: JSON.stringify(parsed),
+        });
+        const text = await res.text();
+        showStatus(postStatus, res.ok ? "ok" : "err", `Status ${res.status}\n${text}`);
+      } catch (e) {
+        showStatus(postStatus, "err", e.message);
+      } finally {
+        sendBtn.disabled = false;
+      }
+    });
+  </script>
+</body>
+</html>

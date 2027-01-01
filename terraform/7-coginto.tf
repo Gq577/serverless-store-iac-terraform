@@ -52,6 +52,4 @@ resource "aws_cognito_user_pool_domain" "spa_domain" {
   user_pool_id = aws_cognito_user_pool.spa_pool.id
 }
 
-
-
 data "aws_region" "current" {}

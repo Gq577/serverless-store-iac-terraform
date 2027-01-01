@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="ar">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Document</title>
+</head>
+<body>
+    <button id="signIn">تسجيل الدخول</button>
+    <button id="signOut">تسجيل الخروج</button>
+    <div id="a"></div>
+
+    <script type="module">
+        import { userManager, signOutRedirect } from "./main.js";
+
+        document.getElementById("signIn").addEventListener("click", async () => {
+            await userManager.signinRedirect();
+        });
+
+        document.getElementById("signOut").addEventListener("click", async () => {
+            await signOutRedirect();
+        });
+
+        const a = document.getElementById("a");
+
+        async function getUsers() {
+            try {
+                const user = await userManager.getUser();
+
+                const headers = {};
+                if (user && !user.expired) {
+                    headers["Authorization"] = `Bearer ${user.id_token}`;
+                }
+
+                const response = await fetch('/api/element', { headers });
+
+                if (!response.ok) {
+                    throw new Error(`HTTP Error: ${response.status}`);
+                }
+
+                const users = await response.json();
+                console.log(users);
+                a.textContent = JSON.stringify(users);
+            } catch (error) {
+                console.error(error);
+            }
+        }
+
+        getUsers();
+    </script>
+</body>
+</html>
