@@ -3,6 +3,13 @@ name: Terraform Deploy & Write File
 on:
   workflow_dispatch:
 
+concurrency:
+  group: terraform-deploy-master
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
 jobs:
   deploy:
     runs-on: ubuntu-latest
@@ -20,6 +27,13 @@ jobs:
           aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
           aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
           aws-region: ${{ secrets.AWS_REGION }}
+
+      - name: Sync code folder to S3
+        defaults:
+          run:
+            working-directory: .
+        run: |
+          aws s3 sync ./code s3://s3-store-asl-terraform-577/code/
 
       - name: Setup Terraform
         uses: hashicorp/setup-terraform@v3
@@ -40,6 +54,7 @@ jobs:
         with:
           name: tf-config
           path: terraform/config.json
+          if-no-files-found: error
 
   upload-to-s3:
     needs: deploy
@@ -49,6 +64,7 @@ jobs:
         uses: actions/download-artifact@v4
         with:
           name: tf-config
+          path: artifact-out
 
       - name: Configure AWS credentials
         uses: aws-actions/configure-aws-credentials@v4
@@ -59,5 +75,5 @@ jobs:
 
       - name: Upload JSON to S3
         run: |
-          aws s3 cp config.json s3://s3-store-asl-terraform-577/code/config/config.json \
+          aws s3 cp artifact-out/config.json s3://s3-store-asl-terraform-577/code/config/config.json \
             --content-type "application/json"
